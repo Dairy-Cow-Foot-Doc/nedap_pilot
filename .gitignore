@@ -86,6 +86,8 @@ data/*.csv
 data/*.xlsx
 # raw SkyView locomotion-score exports (per-cow daily scores)
 data/data_skyview/
+data/Cow_Scores/
+data/Cow_Scores.zip
 
 *.html
 

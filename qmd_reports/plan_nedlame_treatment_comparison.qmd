@@ -1787,3 +1787,17 @@ Gerard editing the final report. No classification changed; all numbers as Round
 - **The `LMSV` validation table (`tbl-lmsv-check`) and its subsection were removed from the report at Gerard's request.** The report no longer shows the evidence that `LMSV` is the camera's prior-day score. It is in Round 37 and the SkyView memory note. The code comment in `lmsv-data` now points here.
 - **Fixed: Figure 13 counted hemorrhage twice.** Now `other` excludes hemorrhage in the figure only (73 cases); the lesion coder is unchanged. `other` in `fxn_code_lesions()` is a catch-all (not SU/footrot/WLD/DD/injury/toe) and does not exclude hemorrhage, so all 88 hemorrhage cases are also in `other` (was 161 = 72 own + 88 hemorrhage + 1 thin).
 - Gerard on the Low Decline sentence: a Low Decline needs a low score and a decline, so the April LOW-threshold change does affect it. Kept as written.
+
+## Round 40: locomotion score after the alert, by arm (2026-12-11)
+
+New section in the final report, after Milk: **Locomotion Score After 1st NEDLAME Alert**. Code in `functions/fxn_score_trend.R`; data `data/Cow_Scores/` (SkyView export, every scored cow, 2026-05-01 to 2026-10-31, gitignored).
+
+- **Window:** 14 days before to 90 days after the first `NEDLAME`. Daily mean score per cow. Every cow has the 14 days before (scores start 2026-04-30; first alert 2026-06-02).
+- **Model:** linear mixed model, `score ~ group * ns(day)` with knots at -5, -2, 0, 3, 7, 14, 21, 30, 45, 60, and a random intercept plus a 3-df spline per cow. Fitted means and 95% CIs from the fixed effects. No tests (Gerard: fitted curves with CIs, no p-values). Day-to-day autocorrelation beyond the cow's own curve is not modelled, so the bands may be slightly narrow. Fit takes ~4 minutes per render.
+- **Number reuse:** SkyView keeps scoring a number after its cow is sold. 27 sold cows' numbers picked up scores 2-10 weeks after the sale (958 cow-days). Every score after `date_left` is dropped. A SkyView animal is kept only if scored within 7 days of the cow's alert; 11303 had two scored over the same months and is excluded. 11400 gained a second animal from 2026-10-28, which this drops.
+- **Trim split:** first `LAME`/`FOOTRIM`/`TRIM` on or after the alert, within 30 days; lesion from `lame_data` (local `fxn_code_lesions`). No trim visit lacked lesion coding.
+- **Findings:** both arms ~68-69 two weeks before, falling ~15 points in the 5 days before the alert (that drop triggers the alert). TX recovered more slowly (day 14: 52.3 vs 57.3); level by day 60. Neither arm returned to its pre-alert score by day 90. Split by trim finding, lesion cows recover slowest in both arms and TX is no worse than Control in any split; the arm gap comes from the mix (43% of TX had a lesion at an early trim; 63% of Control were not trimmed within 30 days). Only 19 TX cows were not trimmed within 30 days (7 scored at day 30).
+- The split is on a post-alert finding, so the report presents it as description; the arm curves are the randomized comparison.
+- Fitted arm curves sit ~1-1.5 points below the raw daily means from ~day 25. Likely dropout (the model keeps cows that left; raw means only average cows still scored). Not checked.
+- Not checked: whether any of the 14 days before falls in a cow's previous lactation.
+- The executive summary got one finding line; the rest of it still carries Round 22 numbers.

@@ -46,6 +46,8 @@ The 162 cows whose *first* alert fits this pattern (16.0% of all alerts) are exc
 
 6. **What the camera missed** — of 579 cows with a lesion diagnosed since June 1, **339 (58.5%) had no NEDAP alert in DairyComp in the 21 days before diagnosis.** Cases where the system could not alert are excluded first: unfreshened heifers, dry cows, cows trimmed in the last 28 days, and — new this round — 26 cows never enrolled in SmartSight at all.
 
+7. **Locomotion score** — TX cows' SkyView scores recovered more slowly after the alert (day 14: 52.3 vs 57.3) and were level with Control by day 60. The slow recovery is in cows where the trim found a lesion, in both arms.
+
 ## Where the misses come from
 
 Every one of the 339 misses can now be checked against the raw sensor feed:

@@ -21,6 +21,9 @@ params:
   post_trim_exclusion_days: 7
   analysis_end_date: "2026-08-27"
   lmsv_valid_from: "2026-06-03"
+  score_day_pre: 14
+  score_day_post: 90
+  score_trim_window: 30
 ---
 
 ```{r}
@@ -69,6 +72,7 @@ source(file.path('functions/fxn_collapse_lesions.R'))
 # Shared analysis functions: the cohort, exclusions and Q1-Q6 builds, so this
 # report and the farm summary apply the same rules from one definition.
 source(file.path('functions/fxn_nedlame_analysis.R'))
+source(file.path('functions/fxn_score_trend.R'))
 
 events_all <- read_parquet('data/intermediate_files/events_all_columns.parquet')
 events_formatted <- read_parquet('data/intermediate_files/events_formatted.parquet')
@@ -455,6 +459,54 @@ n_culls_ctl <- sum(q6$culled_ever[q6$tx_group == 'Control'])
 invisible(list2env(fxn_build_lesion_yield(q2_lesion, q2_any), environment()))
 ```
 
+```{r}
+#| label: score-trend-build
+
+# SkyView locomotion score around the alert (plan Round 40). Hoisted here
+# because the bottom line quotes it. The mixed-model fit takes ~4 minutes.
+skyview_scores <- fxn_read_skyview_scores("data/Cow_Scores")
+invisible(list2env(fxn_build_score_trend(
+  cohort, lame_data, events_formatted, skyview_scores,
+  day_min = -params$score_day_pre, day_max = params$score_day_post,
+  trim_window = params$score_trim_window), environment()))
+invisible(list2env(fxn_fit_score_trend(
+  score_daily, day_min = -params$score_day_pre, day_max = params$score_day_post), environment()))
+
+# Every number quoted in the prose, pulled from the fits so it cannot drift.
+# Quoted to one decimal, kept as text so 58.0 does not print as "58".
+sc <- function(arm, d, p = score_p_arm) sprintf("%.1f", p$fit[p$tx_group == arm & p$day == d])
+scg <- function(arm, found, d) {
+  r <- score_p_grp |> filter(tx_group == arm, found == !!found, day == d)
+  stopifnot(nrow(r) == 1)
+  sprintf("%.1f", r$fit)
+}
+nf <- function(arm, i) score_n_found$cows[score_n_found$tx_group == arm &
+                                           score_n_found$found == levels(score_n_found$found)[i]]
+found_lv <- levels(score_n_found$found)
+sc_pre_both <- round(mean(score_p_arm$fit[score_p_arm$day == -params$score_day_pre]))
+sc_0_both   <- round(mean(score_p_arm$fit[score_p_arm$day == 0]))
+sc_ctl_14  <- sc("Control", 14)
+sc_tx_14 <- sc("TX (Trim)", 14)
+sc_ctl_60  <- sc("Control", 60)
+sc_tx_60 <- sc("TX (Trim)", 60)
+sc_les_ctl_7 <- scg("Control", found_lv[1], 7)
+sc_les_tx_7 <- scg("TX (Trim)", found_lv[1], 7)
+n_les_ctl <- nf("Control", 1)
+n_les_tx <- nf("TX (Trim)", 1)
+n_nol_ctl <- nf("Control", 2)
+n_nol_tx <- nf("TX (Trim)", 2)
+n_not_ctl <- nf("Control", 3)
+n_not_tx <- nf("TX (Trim)", 3)
+n_not_tx_d30 <- score_n_found$cows_d30[score_n_found$tx_group == "TX (Trim)" & score_n_found$found == found_lv[3]]
+pct_les_tx   <- round(100 * n_les_tx / (n_les_tx + n_nol_tx + n_not_tx))
+pct_not_ctl  <- round(100 * n_not_ctl / (n_les_ctl + n_nol_ctl + n_not_ctl))
+stopifnot(n_les_ctl + n_nol_ctl + n_not_ctl + n_les_tx + n_nol_tx + n_not_tx == n_score_cows)
+
+# Report colours for the arms, stopped short of viridis yellow so the line
+# labels stay readable on white.
+score_cols <- setNames(viridis::viridis(2, end = 0.8), c("Control", "TX (Trim)"))
+```
+
 # **The Bottom Line**
 
 ## Trim vs No Trim Results
@@ -465,6 +517,8 @@ invisible(list2env(fxn_build_lesion_yield(q2_lesion, q2_any), environment()))
   - **No clear difference in milk or culling over 30 days.**
     - The milk curves slightly favour TX, but cow-to-cow variation is bigger than the group difference
     - With only `r n_culls` culls in total the study cannot answer the culling question.
+  - **TX cows' locomotion scores recovered more slowly after the alert**, and the two groups were level again by day 60.
+    - The slow recovery is in cows where the trim found a lesion, in both groups.
   - More longer term follow up is required to measure other outcomes such as repeat lesions and longer-run production.
 
 ## Other Descriptive Data
@@ -1103,6 +1157,62 @@ milk_norm |>
   theme(legend.position = "bottom")
 ```
 :::
+
+## Locomotion Score After 1st NEDLAME Alert
+
+SkyView scores every cow each day. A higher score is a sounder cow.
+
+- `r n_score_cows` of the `r nrow(cohort)` cohort cows had a score between `r params$score_day_pre` days before and `r params$score_day_post` days after their alert.
+
+- Both groups scored about `r sc_pre_both` two weeks before the alert and fell to about `r sc_0_both` on the alert day.
+
+  - That drop is what sets off the alert, so it is expected.
+
+- **TX cows recovered more slowly.** At day 14 TX scored `r sc_tx_14` against `r sc_ctl_14` for Control.
+
+- By day 60 the groups were level (`r sc_tx_60` vs `r sc_ctl_60`).
+
+- Neither group got back to its pre-alert score within `r params$score_day_post` days.
+
+```{r}
+#| label: fig-score-trend-arm
+#| fig-height: 5
+
+fxn_plot_score_trend(score_p_arm, score_daily, cols = score_cols)
+```
+
+### Cows With a Lesion at Trim Recover Slowest, in Both Groups
+
+The cows are split by what their first trim within `r params$score_trim_window` days of the alert found.
+
+- **Lesion at trim** (`r n_les_tx` TX, `r n_les_ctl` Control): the score fell further after the alert and climbed back slowly.
+
+  - At day 7, TX `r sc_les_tx_7` and Control `r sc_les_ctl_7`.
+
+- **No lesion at trim** (`r n_nol_tx` TX, `r n_nol_ctl` Control): no dip after the trim.
+
+- **Within each split, TX did no worse than Control.**
+
+  - The slower TX curve above comes from the mix of cows. `r pct_les_tx`% of TX cows had a lesion at an early trim. `r pct_not_ctl`% of Control cows were not trimmed within `r params$score_trim_window` days, and as a group they recovered well.
+
+- This split is on something found after the alert, so it describes the groups. The fair comparison between the arms is the figure above.
+
+- Only `r n_not_tx` TX cows were not trimmed within `r params$score_trim_window` days, and `r n_not_tx_d30` were still scored at day 30. That line is too thin to read.
+
+```{r}
+#| label: fig-score-trend-lesion
+#| fig-height: 5
+#| fig-width: 11
+
+fxn_plot_score_trend(score_p_grp, score_daily, facet = TRUE, label_day = 30, cols = score_cols)
+```
+
+**Data notes**
+
+- Animal numbers are reused. SkyView kept scoring the numbers of `r n_score_after_left_cows` sold cows after they left, so every score after a cow left the herd is dropped.
+- `r length(score_ambiguous_ids)` cow (`r paste(score_ambiguous_ids, collapse = ", ")`) had two SkyView animals scored on her number at her alert and is left out.
+- `r n_score_no_data` cohort cows had no score in the window.
+- Cows that left the herd count for every day they were scored.
 
 ## Influence of Lameness History
 

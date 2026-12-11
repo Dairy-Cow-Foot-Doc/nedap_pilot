@@ -141,7 +141,8 @@ provided_names <- function(path = "functions/fxn_nedlame_analysis.R") {
   }
   unique(out[nzchar(out)])
 }
-FXN_PROVIDED <- provided_names()
+FXN_PROVIDED <- unique(unlist(lapply(
+  c("functions/fxn_nedlame_analysis.R", "functions/fxn_score_trend.R"), provided_names)))
 
 for (f in qmd_files) {
   cat("\n==== ", f, " ====\n", sep = "")
@@ -170,7 +171,7 @@ for (f in qmd_files) {
   for (x in ch) {
     if (is.na(x$label)) next
     code   <- paste(x$code, collapse = " ")
-    is_fig <- grepl("ggplot\\(|ggsurvfit\\(", code)
+    is_fig <- grepl("ggplot\\(|ggsurvfit\\(|fxn_plot_[A-Za-z0-9_]+\\(", code)
     is_tbl <- grepl("\\bgt\\(|as_gt\\(|kable\\(|tbl_summary\\(", code)
     if (is_fig && !startsWith(x$label, "fig-"))
       say("WARN", "C label", sprintf("'%s' draws a figure but is not fig-*", x$label))
