@@ -327,6 +327,10 @@ fxn_build_enrolled_ids <- function(events_all, cows_smartsight) {
 # history but none in the window, instead of correctly censoring her.
 # 
 # Censoring uses cohort$date_obs_end, which already accounts for culling.
+#
+# A trim or lesion ON the alert day counts (day 0). The alert is written at
+# 05:31-05:35, before trimming starts, confirmed for 51 of the 52 same-day cows
+# (plan Rounds 33 and 44).
 fxn_build_q2 <- function(cohort, events_formatted, lame_data) {
   next_events <- events_formatted |>
     filter(event %in% c("LAME", "FOOTRIM", "TRIM")) |>
@@ -350,7 +354,7 @@ fxn_build_q2 <- function(cohort, events_formatted, lame_data) {
         cohort |> select(id_animal, lact_number, first_nedlame_date, date_obs_end),
         by = c("id_animal", "lact_number")
       ) |>
-      filter(date_event > first_nedlame_date, date_event <= date_obs_end) |>
+      filter(date_event >= first_nedlame_date, date_event <= date_obs_end) |>
       select(id_animal, lact_number, date_event)
   
     cohort |>
@@ -418,7 +422,7 @@ fxn_build_q3 <- function(cohort, events_formatted) {
   
   first_post_trim <- cohort |>
     inner_join(trims, by = c("id_animal", "lact_number"), relationship = "many-to-many") |>
-    filter(date_event > first_nedlame_date) |>
+    filter(date_event >= first_nedlame_date) |>
     group_by(id_animal, lact_number) |>
     slice_min(date_event, n = 1, with_ties = FALSE) |>
     ungroup() |>
@@ -1224,7 +1228,9 @@ n_pipeline_loss_dsnlm <- sum(pipeline_loss_cases$all_dsnlm_blocked, na.rm = TRUE
 # not - it is the routine round catching up. Both reports need these numbers: the
 # full one for the driver table, the farm one so its trim-only commentary does not
 # call the whole Control arm staff-identified.
-fxn_build_control_trim_drivers <- function(next_events, cohort, events_formatted, lame_data) {
+# max_days limits it to first trims within that many days of the alert.
+fxn_build_control_trim_drivers <- function(next_events, cohort, events_formatted, lame_data,
+                                           max_days = Inf) {
   # Same pre-filter-before-join pattern used throughout: restrict the CHKLAME
   # candidates to the window FIRST, then join, so a cow with no qualifying
   # CHKLAME is correctly labelled "routine" rather than dropped from the table.
@@ -1236,16 +1242,20 @@ fxn_build_control_trim_drivers <- function(next_events, cohort, events_formatted
   first_post_alert_trim <- next_events |>
     inner_join(cohort |> select(id_animal, lact_number, first_nedlame_date, date_obs_end, tx_group),
                by = c("id_animal", "lact_number")) |>
-    filter(date_event > first_nedlame_date, date_event <= date_obs_end) |>
+    filter(date_event >= first_nedlame_date, date_event <= date_obs_end) |>
     group_by(id_animal, lact_number) |>
     slice_min(date_event, n = 1, with_ties = FALSE) |>
     ungroup() |>
+    filter(as.numeric(date_event - first_nedlame_date) <= max_days) |>
     rename(trim_date = date_event)
   
   chk_before_trim <- first_post_alert_trim |>
     select(id_animal, lact_number, first_nedlame_date, trim_date) |>
     inner_join(chklame_events, by = c("id_animal", "lact_number"), relationship = "many-to-many") |>
-    filter(chk_date >= first_nedlame_date, chk_date <= trim_date) |>
+    # From 7 days BEFORE the alert, the same rule fxn_build_q3() uses. Most
+    # Control cows trimmed on the alert day were put on the list by a staff
+    # check the day before; starting at the alert would call them routine.
+    filter(chk_date >= first_nedlame_date - 7, chk_date <= trim_date) |>
     distinct(id_animal, lact_number) |>
     mutate(staff_flagged = TRUE)
   

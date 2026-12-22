@@ -374,17 +374,38 @@ q4_sensor <- q4_sensor |>
     ))
   )
 
+# Misses whose only recent flag fired before alerting went live are left out of
+# the report (Gerard, 2026-12-22): there was no route to DairyComp for them, so
+# they say nothing about the system. Dropped from every q4 table here, and the
+# totals recomputed, so all counts and figures below agree. See plan Round 43.
+pre_golive_cases <- q4_sensor |>
+  filter(is_miss, detection_group_3way == "Flagged Before Alerting Went Live") |>
+  select(id_animal, lact_number, date_event)
+n_excluded_pre_golive <- nrow(pre_golive_cases)
+drop_pre_golive <- \(d) anti_join(d, pre_golive_cases, by = c("id_animal", "lact_number", "date_event"))
+n_q4_before <- nrow(q4)
+q4        <- drop_pre_golive(q4)
+q4_group  <- drop_pre_golive(q4_group)
+q4_sensor <- drop_pre_golive(q4_sensor) |>
+  mutate(detection_group_3way = fct_drop(detection_group_3way, "Flagged Before Alerting Went Live"))
+stopifnot(nrow(q4) == n_q4_before - n_excluded_pre_golive,
+          nrow(q4_sensor) == nrow(q4), nrow(q4_group) == nrow(q4))
+in_pilot_case      <- q4$tx_group != "Never Alerted (Not in Pilot Cohort)"
+n_cases_unenrolled <- sum(!in_pilot_case)
+n_miss_unenrolled  <- sum(q4$is_miss & !in_pilot_case)
+n_misses           <- sum(q4$is_miss)
+stopifnot(sum(in_pilot_case) == n_cases_pilot, n_miss_pilot + n_miss_unenrolled == n_misses)
+
 misses_in_coverage <- q4_sensor |> filter(in_coverage, is_miss)
 n_pipeline_loss      <- sum(misses_in_coverage$detection_group_3way == "Flagged, No Alert Raised")
-n_flagged_pre_golive <- sum(misses_in_coverage$detection_group_3way == "Flagged Before Alerting Went Live")
 n_true_miss          <- sum(misses_in_coverage$detection_group_3way == "No Flag in Window")
-# These three split the misses on a string. Rename a level anywhere and the
+# These two split the misses on a string. Rename a level anywhere and the
 # comparison quietly matches nothing: the counts go to zero, the page still
 # renders, and the numbers just come out wrong. Happened in the farm report.
-stopifnot(n_pipeline_loss + n_flagged_pre_golive + n_true_miss == nrow(misses_in_coverage))
+stopifnot(n_pipeline_loss + n_true_miss == nrow(misses_in_coverage))
 # Each must be non-empty for the prose below to read correctly, and an empty one
 # is the signature of the rename bug above rather than of a real result.
-stopifnot(n_pipeline_loss > 0, n_flagged_pre_golive > 0, n_true_miss > 0)
+stopifnot(n_pipeline_loss > 0, n_true_miss > 0)
 # Inside the blind spot: never flagged at all, versus an older flag only.
 n_never_flagged <- sum(misses_in_coverage$detection_group_3way == "No Flag in Window" &
                          !misses_in_coverage$sensor_fired_ever & !misses_in_coverage$sensor_fired_pre_golive)
@@ -472,6 +493,7 @@ trim_win   <- fxn_count_within(with_potential(q2_any), c(30, 90))
 les30 <- lesion_win |> filter(days == 30)
 les90 <- lesion_win |> filter(days == 90)
 trm30 <- trim_win |> filter(days == 30)
+trm90 <- trim_win |> filter(days == 90)
 n_pct <- \(n, pct) sprintf("%d (%.1f%%)", as.integer(n), pct)
 ```
 
@@ -576,8 +598,6 @@ score_cols <- setNames(viridis::viridis(2, end = 0.8), c("Control", "TX (Trim)")
 
     - This excludes the first lactation animals that stopped being entered in the SmartSight instance in August.
 
-  - **`r n_flagged_pre_golive` were flagged in the `r params$q4_lookback_days` days before the lesion, but before alerting went live.**
-
   - **`r n_true_miss` had no camera flag in the `r params$q4_lookback_days` days before the lesion.**
 
     - `r n_never_flagged` were never flagged at all.
@@ -675,9 +695,8 @@ stopifnot(n_sd_log_checked + n_sd_log_nolog == n_sd_untraced)
 # Of ALL the same-day cows, how many had a staff locomotion check the day
 # BEFORE the alert - i.e. she was already on the trim list and the camera is
 # not what put her there. Computed from CHKLAME so it survives a re-render.
-# This is NOT the quantity fxn_build_control_trim_drivers() reports: that one
-# counts a CHKLAME falling BETWEEN the alert and a LATER trim, and only 2 of
-# these cows appear in it at all.
+# fxn_build_control_trim_drivers() counts the Control ones as staff-flagged too:
+# its window opens 7 days before the alert (plan Round 44).
 n_sd_staff_first <- sd_trim |>
   left_join(events_formatted |> filter(event == 'CHKLAME') |>
               distinct(id_animal, chk_date = date_event),
@@ -863,7 +882,7 @@ pct_decline_cohort <- round(100 * mean(cohort$alert_type %in% c("LOW DECLINE", "
 
 These time to event curves measure **protocol compliance**. In TX the trim is caused by the alert, so the curve shows how well the protocol was followed. The Control curve does a different job: it shows when those cows were trimmed anyway due to either staff flagging them or a routine scheduled trimming.
 
-- For each cow we took the first trim after her first NEDLAME alert and cows were censored at the end of lactation or culling.
+- For each cow we took the first trim on or after the day of her first NEDLAME alert and cows were censored at the end of lactation or culling.
 
   - It is clear that most of the TX cows got trimmed within 7-10 days as designed.
   - The difference between the time to event with a lesion (@fig-q2-lesion-plot) illustrates how the TX group finds lesions earlier.
@@ -985,15 +1004,15 @@ ggplot(q2_alert_type_km_data, aes(x = time, y = risk, color = tx_group, fill = t
 
 ### How many trims with no lesions?
 
-The table below shows the number of cows who had a first NEDAP alert and were trimmed **but** did not have a lesion.
+The table below shows the number of cows who had a first NEDAP alert and were trimmed within 90 days **but** did not have a lesion at that trim.
 
-**Note:** *This table's population is only the number of cows in the `r nrow(cohort)`-cow NEDLAME cohort that were trimmed.*
+**Note:** *This table's population is only the number of cows in the `r nrow(cohort)`-cow NEDLAME cohort that were trimmed within 90 days. Each cow is counted once, at her first trim after the alert.*
 
 ```{r}
 #| label: tbl-q2-trimonly-summary
 
 q2_first_event_detail <- q2_any |>
-  filter(event_occurred == 1) |>
+  filter(event_occurred == 1, days_to_event <= 90) |>
   left_join(lame_data |> select(id_animal, lact_number, date_event, event, trimonly),
             by = c("id_animal", "lact_number", "date_event"))
 
@@ -1011,7 +1030,7 @@ tx_lvl <- setdiff(q2_trimonly_tab$tx_group, c('Control', 'Overall'))
 stopifnot(length(tx_lvl) == 1)
 pct_trimonly_tx  <- round(q2_trimonly_tab$pct_trimonly[q2_trimonly_tab$tx_group == tx_lvl], 1)
 pct_trimonly_ctl <- round(q2_trimonly_tab$pct_trimonly[q2_trimonly_tab$tx_group == 'Control'], 1)
-trimonly_title <- sprintf('%d-%d%% of Trims do not have a lesion',
+trimonly_title <- sprintf('%d-%d%% of first trims within 90 days do not have a lesion',
                           floor(min(q2_trimonly_tab$pct_trimonly)), ceiling(max(q2_trimonly_tab$pct_trimonly)))
 
 q2_trimonly_tab |>
@@ -1027,10 +1046,10 @@ q2_trimonly_tab |>
 #| label: q2-chklame-build
 
 invisible(list2env(fxn_build_control_trim_drivers(
-  next_events, cohort, events_formatted, lame_data), environment()))
+  next_events, cohort, events_formatted, lame_data, max_days = 90), environment()))
 ```
 
-In the Control arm a cow is trimmed if she is flagged by farms staff (CHKLAME) or she is due for her routine trimming. The table below shows that the majority of trims in the Control group were due to routine trimming as only **`r n_ctl_staff` (`r pct_ctl_staff`%)** had a `CHKLAME` event.
+In the Control arm a cow is trimmed if she is flagged by farms staff (CHKLAME) or she is due for her routine trimming. The table below covers first trims within 90 days of the alert. A cow counts as staff-flagged if she had a `CHKLAME` between 7 days before the alert and the trim. It shows that the majority of trims in the Control group were due to routine trimming as only **`r n_ctl_staff` (`r pct_ctl_staff`%)** had a `CHKLAME` event.
 
 - The rate of lesions and time after an alert of the CHKLAME vs routine trimming differs
   - Staff-flagged trims found a lesion **`r pct_lesion_staff`%** of the time at a median of **`r med_days_staff`** days.
@@ -1048,7 +1067,7 @@ control_trims |>
             .groups = "drop") |>
   gt() |>
   tab_header(title = "Most Control trims were routine, and most of those found nothing") |>
-  tab_source_note("Control cows only, counting each cow once at her first trim after the alert.")
+  tab_source_note("Control cows only, counting each cow once at her first trim within 90 days of the alert.")
 ```
 
 ## How much earlier did the Trim Treatment group find lesions?
@@ -1075,7 +1094,7 @@ lesion_win |>
 
 - Because cows were randomised, both groups should carry a similar number of lesions. The benefit of the camera is therefore finding them *earlier*, not finding lesions that would never have been found.
 
-**Note:** *the denominator is the **full arm**, not the trimmed subset the no-lesion table uses (`r n_trimmed_tx` and `r n_trimmed_ctl`). This is appropriate as we are trying to measure the impact of the technology. The percentages are simple counts, so they are slightly lower than the time to event tables, which allow for cows that dried off or left. A lesion found on the alert day itself is not counted, because we do not know what time the alert reached the farm's computer and so cannot tell which came first.*
+**Note:** *the denominator is the **full arm**, not the trimmed subset the no-lesion table uses (`r trm90$n_tx` and `r trm90$n_ctl`). This is appropriate as we are trying to measure the impact of the technology. The percentages are simple counts, so they are slightly lower than the time to event tables, which allow for cows that dried off or left. Trims and lesions on the alert day are counted, because the alerts were loaded into DairyComp before trimming started that day.*
 
 ### How does the Farm staff do?
 
@@ -1278,6 +1297,10 @@ SkyView scores every cow each day. A higher score is a sounder cow.
 
 - Neither group got back to its pre-alert score within `r params$score_day_post` days.
 
+- Adjusting for lactation, days in milk and breed did not change these results.
+
+<!-- Checked 2026-12-22 in a one-off fit, not refitted here (plan Round 43). -->
+
 ```{r}
 #| label: fig-score-trend-arm
 #| fig-height: 5
@@ -1470,11 +1493,7 @@ Using the raw camera flag export data and daily score exports (from milk data), 
 
     - Why no alert was raised is shown below.
 
-2.  **`r n_flagged_pre_golive` the camera flagged in the `r params$q4_lookback_days` days before the lesion, but before alerting went live on `r format(nedlame_start_date)`.**
-
-    - The camera saw her. There was no route to DairyComp to get her on the trim list yet.
-
-3.  **`r n_true_miss` had no camera flag in the `r params$q4_lookback_days` days before the lesion.**
+2.  **`r n_true_miss` had no camera flag in the `r params$q4_lookback_days` days before the lesion.**
 
     - `r n_never_flagged` were never flagged at all.
 
@@ -1521,8 +1540,6 @@ The figure below shows the lesion types found at **ALL** (cohort and non cohort 
   - an alert arrived before the window opened and no trim happened in between.
 - **Flagged, No Alert Raised**
   - the camera flagged her inside the window, or a flag was still running, but no `NEDLAME` was raised. Mostly the enrollment rules declining the flag on purpose - see @fig-pipeline-loss-injury-plot.
-- **Flagged Before Alerting Went Live**
-  - the camera flagged her in the `r params$q4_lookback_days` days before the lesion, but before `r format(nedlame_start_date)`.
 - **No Flag in Window**
   - no camera flag in the `r params$q4_lookback_days` days before the lesion.
 
@@ -1543,8 +1560,7 @@ Where a cow had two different lesions on the same day, each type is counted. The
 invisible(list2env(fxn_build_q4_groups(q4_sensor, lame_lesion_recent), environment()))
 
 STATUS_LEV <- c("Alert Arrived in Time", "Alerted Earlier, No Trim Followed",
-                "Flagged, No Alert Raised", "Flagged Before Alerting Went Live",
-                "No Flag in Window")
+                "Flagged, No Alert Raised", "No Flag in Window")
 
 les_base <- q4_sensor |>
   filter(in_coverage) |>

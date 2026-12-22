@@ -1821,6 +1821,23 @@ Events to 2026-12-21, milk to 2026-12-22. Same 849 cows, no change to arm, alert
 - **"58 more cows with a lesion" was never time-bound.** It counted all follow-up to the event pull and fell to 21 with the December data as Control caught up at routine trims. Now 30 and 90 days (Gerard): 161/397 v 100/452, then 183/397 v 170/452. The finding is earlier detection, not more lesions.
 - **Milk:** TX minus Control -0.2 kg/day (-1.0 to 0.5), 829 cows. New +0.4 (-0.6 to 1.3), Chronic -1.3 (-2.5 to -0.1), gap 1.7 (0.1 to 3.2); exploratory. Treatment x DIM rechecked on the three groups: still weak, not reported.
 - **Culling:** 67 TX (16.9%) v 55 Control (12.2%). Cox adjusted for breed, DIM group and lactation: HR 1.44 (1.00 to 2.07); proportional hazards fine.
-- **Lesions found on the alert day are not counted** (19 TX, 13 Control). Gerard: the time the alert reached the farm's computer is not known, so the order cannot be established. Counting them would give 177 v 110 at 30 days, same conclusion.
+- Lesions found on the alert day (19 TX, 13 Control) were not counted in this round. Superseded by Round 44.
 - **Open:** `report_farm_summary_fx.qmd` and the executive summary still use the old lesion, milk and culling wording.
 - No `NEDLAME` events after 2026-10-30: the alerts were turned off (Gerard).
+
+## Round 43: 8 pre-go-live misses dropped, 90-day trim tables, score covariates checked (2026-12-22)
+
+- **The 8 misses flagged only before alerting went live are out of the report and its totals** (Gerard: they do not matter). Outside-cohort cases 316 -> 308, missed 310 -> 302 = 243 flagged live + 59 no camera flag. All lesion cases 578 -> 570. The report itself does not mention them.
+- **Trim tables use first trims within 90 days.** No lesion: TX 204 of 371 (55.0%), Control 165 of 323 (51.1%). Control: 90 staff-flagged (71 with a lesion, median 8.5 d), 233 routine (87 with a lesion, median 37 d).
+- **Locomotion score model checked with lactation, DIM group and breed.** TX minus Control at day 14: -4.9 (-7.2 to -2.6) against -5.0 unadjusted; day 60: -1.3 (-3.8 to 1.2). Letting the covariates also change the curve shape gives -4.6 and -1.1. The lesion split holds. One line in the report; the model shown is unchanged.
+- Farm summary and executive summary still not updated.
+
+## Round 44: trims and lesions on the alert day now count (2026-12-22)
+
+- **The alert day is day 0 and counts** in the time-to-trim and time-to-lesion curves, the 30/90-day tables and the Control breakdown (Gerard). Round 33 had already settled the order: 51 of the 52 same-day cows (34 TX, 18 Control) were alerted before trimming started; 1 predates the logs. The old strict `>` treated them as not yet trimmed.
+- Trimmed: 30 d TX 380 (95.7%) v Control 180 (39.8%); 90 d 386 (97.2%) v 330 (73.0%).
+- Lesion found: 30 d TX 177 (44.6%) v Control 110 (24.3%); 90 d 193 (48.6%) v 174 (38.5%).
+- No lesion at first trim within 90 d: TX 212 of 386 (54.9%), Control 169 of 330 (51.2%).
+- **Control breakdown: the staff window now opens 7 days before the alert** (assumed; same rule as `fxn_build_q3()`). 13 of the 18 Control same-day cows had a staff check the day before and would otherwise be called routine. Staff 101 (81 with a lesion, median 6 d), routine 229 (80 with a lesion, median 37 d).
+- Milk, culling and locomotion score results do not use this rule and are unchanged.
+- The functions are shared, so `report_farm_summary_fx.qmd` will pick this up at its next render.
