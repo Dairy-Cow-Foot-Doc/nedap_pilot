@@ -452,6 +452,41 @@ invisible(list2env(fxn_build_q6(cohort, date_max_pull), environment()))
 n_culls <- sum(q6$culled_ever)
 n_culls_tx  <- sum(q6$culled_ever[q6$tx_group != 'Control'])
 n_culls_ctl <- sum(q6$culled_ever[q6$tx_group == 'Control'])
+pct_culls_tx  <- round(100 * n_culls_tx / sum(q6$tx_group != 'Control'), 1)
+pct_culls_ctl <- round(100 * n_culls_ctl / sum(q6$tx_group == 'Control'), 1)
+
+invisible(list2env(fxn_fit_cull_model(q6, animals), environment()))
+hr_tx <- cull_hr |> filter(term == "tx_groupTX (Trim)")
+hr_txt <- sprintf("%.2f, 95%% CI %.2f to %.2f", hr_tx$hr, hr_tx$lo, hr_tx$hi)
+cull_fu_min <- as.numeric(date_max_pull - max(cohort$first_nedlame_date))
+cull_fu_max <- as.numeric(date_max_pull - min(cohort$first_nedlame_date))
+```
+
+```{r}
+#| label: fixed-window-build
+
+# Counts at fixed days after the alert, so they do not move with each data pull.
+with_potential <- \(d) d |> mutate(potential_days = as.numeric(date_max_pull - first_nedlame_date))
+lesion_win <- fxn_count_within(with_potential(q2_lesion), c(30, 90))
+trim_win   <- fxn_count_within(with_potential(q2_any), c(30, 90))
+les30 <- lesion_win |> filter(days == 30)
+les90 <- lesion_win |> filter(days == 90)
+trm30 <- trim_win |> filter(days == 30)
+n_pct <- \(n, pct) sprintf("%d (%.1f%%)", as.integer(n), pct)
+```
+
+```{r}
+#| label: milk-model-build
+
+# Fitted here, ahead of the Milk section, because the summary quotes it.
+invisible(list2env(fxn_build_q1(cohort, milk_resolved, params), environment()))
+invisible(list2env(fxn_build_milk_model(cohort, milk_cohort, baseline, animals, params), environment()))
+invisible(list2env(fxn_fit_milk_model(milk_weekly), environment()))
+invisible(list2env(fxn_fit_milk_history(milk_weekly), environment()))
+
+mm_all <- mm_gap |> filter(period == "All weeks")
+mm_txt <- sprintf("%.1f kg/day, 95%% CI %.1f to %.1f", mm_all$est, mm_all$lo, mm_all$hi)
+mm_h <- \(g) with(mm_history |> filter(group == g), sprintf("%.1f kg/day, 95%% CI %.1f to %.1f", est, lo, hi))
 ```
 
 ```{r}
@@ -512,12 +547,15 @@ score_cols <- setNames(viridis::viridis(2, end = 0.8), c("Control", "TX (Trim)")
 
 ## Trim vs No Trim Results
 
-- Trimming off the alert (Trim Treatment (**TX**) group) found a lesion in **`r n_extra_lesion_cows` more cows** than the control approach.
+- Trimming off the alert (Trim Treatment (**TX**) group) **found lesions earlier** than the control approach.
 
-  - **`r pct_trimmed_tx`**% of TX cows were trimmed against **`r pct_trimmed_ctl`**% of Control indicating good study protocol compliance for TX group and routine trimming and detection in the Control group.
-  - **No clear difference in milk or culling over 30 days.**
-    - The milk curves slightly favour TX, but cow-to-cow variation is bigger than the group difference
-    - With only `r n_culls` culls in total the study cannot answer the culling question.
+  - Within 30 days of the alert a lesion was found in **`r n_pct(les30$n_tx, les30$pct_tx)`** of TX cows and **`r n_pct(les30$n_ctl, les30$pct_ctl)`** of Control cows.
+  - By 90 days the gap had narrowed to `r n_pct(les90$n_tx, les90$pct_tx)` and `r n_pct(les90$n_ctl, les90$pct_ctl)`, as Control cows were found at routine trims.
+  - Within 30 days, **`r n_pct(trm30$n_tx, trm30$pct_tx)`** of TX cows were trimmed against **`r n_pct(trm30$n_ctl, trm30$pct_ctl)`** of Control indicating good study protocol compliance for TX group and routine trimming and detection in the Control group.
+  - **No clear difference in milk in the `r n_mm_weeks` weeks after the alert.**
+    - Adjusted for each cow's own baseline, TX minus Control was `r mm_txt`.
+  - **More TX cows were culled**, `r n_pct(n_culls_tx, pct_culls_tx)` against `r n_pct(n_culls_ctl, pct_culls_ctl)` in Control (adjusted hazard ratio `r hr_txt`).
+    - The pilot was not designed to answer the culling question, so this needs to be checked in a larger study.
   - **TX cows' locomotion scores recovered more slowly after the alert**, and the two groups were level again by day 60.
     - The slow recovery is in cows where the trim found a lesion, in both groups.
   - More longer term follow up is required to measure other outcomes such as repeat lesions and longer-run production.
@@ -828,7 +866,7 @@ These time to event curves measure **protocol compliance**. In TX the trim is ca
 - For each cow we took the first trim after her first NEDLAME alert and cows were censored at the end of lactation or culling.
 
   - It is clear that most of the TX cows got trimmed within 7-10 days as designed.
-  - The difference between the time to event with a lesion (@fig-q2-lesion-plot) illustrates how the TX group finds more cows with lesions.
+  - The difference between the time to event with a lesion (@fig-q2-lesion-plot) illustrates how the TX group finds lesions earlier.
   - A breakdown of the staff-versus-routine split is in @tbl-trim-driver. Most cows in control group were trimmed because of routine trimming.
 
 ::: panel-tabset
@@ -1013,17 +1051,31 @@ control_trims |>
   tab_source_note("Control cows only, counting each cow once at her first trim after the alert.")
 ```
 
-## How many extra lesions did the Trim Treatment group find?
+## How much earlier did the Trim Treatment group find lesions?
 
-From the time to lesion curve above ( @fig-q2-lesion-plot) it is clear that TX found more cows.
+From the time to lesion curve above ( @fig-q2-lesion-plot) it is clear that TX found lesions sooner.
 
-- A lesion was found in `r n_lesion_tx` of the `r n_cows_tx` TX cows (`r pct_lesion_arm_tx`%)
+```{r}
+#| label: tbl-lesion-window
+#| tbl-cap: "Cows with a lesion found within 30 and 90 days of the alert"
 
-- In Control cows that was `r n_lesion_ctl` of `r n_cows_ctl` (`r pct_lesion_arm_ctl`%).
+lesion_win |>
+  transmute(days = paste(days, "days"), ctl = n_pct(n_ctl, pct_ctl), tx = n_pct(n_tx, pct_tx),
+            extra = round(extra_tx)) |>
+  gt() |>
+  cols_label(days = "Within", ctl = paste0("Control (n = ", les30$cows_ctl, ")"),
+             tx = paste0("TX (n = ", les30$cows_tx, ")"), extra = "Extra TX cows found") |>
+  cols_align("center", c(ctl, tx, extra)) |>
+  tab_source_note("Extra = TX cows with a lesion beyond the number expected at the Control rate.")
+```
 
-If the TX cows had been found at the Control rate, we would have expected about `r n_expected_lesion_tx` cows with a lesion. TX found `r n_lesion_tx`, so using the camera identified **`r n_extra_lesion_cows` more cows with a lesion**. Because cows were randomised, both groups should carry a similar number of lesions. These are therefore extra lesions *found*, not extra lesions *present*: the cows that could benefit from earlier treatment.
+- Within 30 days, TX had found about **`r round(les30$extra_tx)` more cows with a lesion** than expected at the Control rate. By 90 days that was `r round(les90$extra_tx)`.
 
-**Note:** *the denominator: this is the **full arm** (`r n_cows_tx` and `r n_cows_ctl`), not the trimmed subset the no-lesion table uses (`r n_trimmed_tx` and `r n_trimmed_ctl`). This is appropriate as we are trying to measure the impact of the technology.*
+- The gap closes because Control cows are found later, mostly at routine trims.
+
+- Because cows were randomised, both groups should carry a similar number of lesions. The benefit of the camera is therefore finding them *earlier*, not finding lesions that would never have been found.
+
+**Note:** *the denominator is the **full arm**, not the trimmed subset the no-lesion table uses (`r n_trimmed_tx` and `r n_trimmed_ctl`). This is appropriate as we are trying to measure the impact of the technology. The percentages are simple counts, so they are slightly lower than the time to event tables, which allow for cows that dried off or left. A lesion found on the alert day itself is not counted, because we do not know what time the alert reached the farm's computer and so cannot tell which came first.*
 
 ### How does the Farm staff do?
 
@@ -1099,11 +1151,11 @@ The figures below compare milk production between the treatment groups.
 
 - More cows are contributing data closer to the alert day compared to further away.
 
-  - a cow needs `r params$milk_window_post` days of milk records after her alert to appear at day `r params$milk_window_post`, and only `r n_milk_day30` have that so far.
+  - a cow needs `r params$milk_window_post` days of milk records after her alert to appear at day `r params$milk_window_post`, and `r n_milk_day30` have that.
 
-    - This means the numbers can still change as the remaining cows get to 30 days after alert.
+    - Every cow is now more than `r params$milk_window_post` days past her alert. The others have no milk record on that day.
 
-Overall numerically there is an advantage to the trimmed group in milk production after an alert but there is a lot of variation (the shaded part around the solid line) so this is not something to put a lot of trust in.
+There is a lot of variation in the raw data (the shaded part around the solid line). The adjusted comparison below the graphs is the one to use: it shows no clear difference between the groups (TX minus Control `r mm_txt`).
 
 **NOTE:** *Due to the fact that cows were at very different lactation stages when flagged milk production is not directly comparable across cows. Each cow's production is normalized to **% of her own pre-alert baseline** (mean production over the `r params$milk_baseline_days` days before the alert) before averaging by day and treatment group. This allow us to isolates the shape of the trend/recovery from each cow's absolute production level.*
 
@@ -1164,10 +1216,6 @@ milk_norm |>
 ```{r}
 #| label: milk-model
 
-invisible(list2env(fxn_build_milk_model(cohort, milk_cohort, baseline, animals, params), environment()))
-invisible(list2env(fxn_fit_milk_model(milk_weekly), environment()))
-
-mm_all <- mm_gap |> filter(period == "All weeks")
 mm_dir <- if_else(mm_all$est >= 0, "more", "less")
 mm_read <- if (mm_all$lo > 0) {
   "The interval is entirely above 0, so TX cows gave more milk."
@@ -1315,7 +1363,15 @@ cohort |>
 
 - Unlike the treatment groups, these are not randomised and care should be taken interpreting them and should considered descriptive.
 
-  - This does suggest the numerical difference in milk production are driven by cows in the NEW category.
+- In the adjusted milk model, TX minus Control was:
+
+  - **New cows:** `r mm_h("New")`.
+
+  - **Chronic cows:** `r mm_h("Chronic")`.
+
+  - The gap between the two (New minus Chronic) was `r mm_h("New minus Chronic")`.
+
+- This split was not planned and is exploratory. It is a question for the larger study.
 
 ```{r}
 #| label: fig-chronic-milk
@@ -1344,9 +1400,15 @@ milk_norm |>
 
 ## Time to Culling After NEDAP Enrollment
 
-Time to culling is compared below. The curves sit close together, but only `r n_culls` cows were culled (`r n_culls_tx` TX, `r n_culls_ctl` Control).
+Time to culling is compared below. Cows were followed for `r cull_fu_min` to `r cull_fu_max` days after their alert, and `r n_culls` were culled.
 
-That is too few to tell whether trimming off the alert changes culling, more cows and time is needed to answer that question.
+- `r n_pct(n_culls_tx, pct_culls_tx)` of TX cows and `r n_pct(n_culls_ctl, pct_culls_ctl)` of Control cows were culled.
+
+- Adjusted for breed, days in milk and lactation at the alert, the hazard ratio for TX vs Control was **`r hr_txt`** (Cox model).
+
+  - A hazard ratio above 1 means TX cows were culled faster.
+
+- The pilot was not designed to answer the culling question and the interval is wide. More cows are needed to know if this is real.
 
 ```{r}
 #| label: fig-q6-plot
@@ -1367,9 +1429,29 @@ km_cull |>
 #| label: tbl-q6-table
 
 km_cull |>
-  tbl_survfit(times = c(7, 14, 30), label = " ", type = "risk", label_header = "{time} Days") |>
+  tbl_survfit(times = c(30, 60, 90), label = " ", type = "risk", label_header = "{time} Days") |>
   as_gt() |>
   tab_header(title = "% Culled After First NEDLAME Alert")
+```
+
+```{r}
+#| label: tbl-cull-cox
+#| tbl-cap: "Hazard ratios for culling (Cox model)"
+
+cull_labels <- c(
+  "tx_groupTX (Trim)" = "TX vs Control",
+  "breed_grpOther breed or cross" = "Other breed or cross vs Holstein",
+  "breed_grpUnknown" = "Breed not recorded vs Holstein",
+  "dim_grp31-60" = "31-60 vs 0-30 days in milk",
+  "dim_grp>60" = "Over 60 vs 0-30 days in milk",
+  "lact_grp2" = "Lactation 2 vs 1",
+  "lact_grp3+" = "Lactation 3+ vs 1")
+stopifnot(all(cull_hr$term %in% names(cull_labels)))
+cull_hr |>
+  transmute(term = cull_labels[term], hr = sprintf("%.2f", hr), ci = sprintf("%.2f to %.2f", lo, hi)) |>
+  gt() |>
+  cols_label(term = "Comparison", hr = "Hazard ratio", ci = "95% CI") |>
+  cols_align("center", c(hr, ci))
 ```
 
 ## What cows were missed by the system?

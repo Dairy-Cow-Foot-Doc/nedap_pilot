@@ -16,20 +16,14 @@
 #   breed recorded stays in her own Unknown level, never in the other group.
 # - No near-zero baseline filter: that exists in fxn_build_q1() only to protect a
 #   % denominator, which this model does not have.
-fxn_build_milk_model <- function(cohort, milk_cohort, baseline, animals, params) {
-  lb_per_kg <- 2.20462
-  n_weeks <- params$milk_window_post %/% 7
-
+fxn_add_covariates <- function(cohort, animals) {
   breeds <- animals |> distinct(id_animal, breed)
   if (anyDuplicated(breeds$id_animal)) stop("an animal has more than one breed recorded")
-
-  cows <- cohort |>
-    select(id_animal, lact_number, tx_group, dim_at_nedlame) |>
-    left_join(baseline, by = c("id_animal", "lact_number")) |>
+  cohort |>
+    select(-any_of("breed")) |>
     left_join(breeds, by = "id_animal") |>
     mutate(
       tx_group = factor(tx_group, c("Control", "TX (Trim)")),
-      base_kg = baseline_dmlk1 / lb_per_kg,
       lact_grp = cut(lact_number, c(0, 1, 2, Inf), labels = c("1", "2", "3+")),
       dim_grp = cut(dim_at_nedlame, c(-1, 30, 60, Inf),
                     labels = c("0-30", "31-60", ">60")),
@@ -38,6 +32,17 @@ fxn_build_milk_model <- function(cohort, milk_cohort, baseline, animals, params)
         breed %in% c("H", "HO") ~ "Holstein",
         TRUE ~ "Other breed or cross"),
         c("Holstein", "Other breed or cross", "Unknown")))
+}
+
+fxn_build_milk_model <- function(cohort, milk_cohort, baseline, animals, params) {
+  lb_per_kg <- 2.20462
+  n_weeks <- params$milk_window_post %/% 7
+
+  cows <- cohort |>
+    select(id_animal, lact_number, tx_group, dim_at_nedlame, history_group) |>
+    left_join(baseline, by = c("id_animal", "lact_number")) |>
+    fxn_add_covariates(animals) |>
+    mutate(base_kg = baseline_dmlk1 / lb_per_kg)
 
   weekly <- milk_cohort |>
     filter(day_rel >= 1, day_rel <= 7 * n_weeks, !is.na(dmlk1)) |>
@@ -101,6 +106,30 @@ fxn_fit_milk_model <- function(d) {
          bind_cols(tibble(period = "All weeks"), ci(main_L, m_main)),
          bind_cols(tibble(period = paste("Week", wks)), ci(gap_L, m_week))),
        mm_base_mean = mean(cows$base_kg))
+}
+
+# TX - Control milk gap within New and within Chronic cows, and the difference
+# between those two gaps. Same model as above plus history and arm x history.
+# Repeat cows stay in the model; there are too few to report.
+fxn_fit_milk_history <- function(d) {
+  d <- d |> mutate(history_group = fct_drop(factor(history_group)))
+  if (anyNA(d$history_group)) stop("milk history model: a cow has no history group")
+  m <- do.call(nlme::lme, list(
+    fixed = kg ~ history_group + history_group:tx_group + wk + base_kg * dim_grp + lact_grp + breed_grp,
+    data = d, random = ~ 1 | id_animal,
+    correlation = nlme::corAR1(form = ~ week | id_animal),
+    control = nlme::lmeControl(opt = "optim")))
+  b <- nlme::fixef(m)
+  V <- vcov(m)
+  nm <- paste0("history_group", c("New", "Chronic"), ":tx_groupTX (Trim)")
+  L <- matrix(0, 3, length(b), dimnames = list(NULL, names(b)))
+  L[1, nm[1]] <- 1
+  L[2, nm[2]] <- 1
+  L[3, nm] <- c(1, -1)
+  est <- drop(L %*% b)
+  se <- sqrt(rowSums((L %*% V) * L))
+  list(mm_history = tibble(group = c("New", "Chronic", "New minus Chronic"),
+                           est = est, lo = est - 1.96 * se, hi = est + 1.96 * se))
 }
 
 fxn_plot_milk_model <- function(p, base_mean, cols) {

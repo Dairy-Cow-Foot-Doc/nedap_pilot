@@ -1813,3 +1813,14 @@ New subsection at the end of the Milk section: **Milk Production Adjusted for Ba
 - **Treatment x DIM checked, not reported:** tested on the earlier 0-30 / 31-100 / 101-200 / >200 groups; signs alternate (+1.1, -1.3, +1.0, -1.1), every CI includes 0, AIC gain 1. Recheck on the new data.
 - **On milk to 2026-09-08:** TX minus Control -0.3 kg/day (-1.0 to 0.5), 829 of 849 cows. Week 3 alone is -1.0 (-1.9 to 0.0). % of baseline had pointed the other way (+1.0 point) because low producers dominate it.
 - **Open:** the report has not been fully rendered with this section; waiting on the new milk download. The raw section's "numerically there is an advantage to the trimmed group" and the New-cow sentence were not changed.
+
+## Round 42: December data, fixed 30/90-day windows, Cox model for culling (2026-12-22)
+
+Events to 2026-12-21, milk to 2026-12-22. Same 849 cows, no change to arm, alert date, lactation or DIM. Report rendered clean. This supersedes the Round 41 milk figure and its open items.
+
+- **"58 more cows with a lesion" was never time-bound.** It counted all follow-up to the event pull and fell to 21 with the December data as Control caught up at routine trims. Now 30 and 90 days (Gerard): 161/397 v 100/452, then 183/397 v 170/452. The finding is earlier detection, not more lesions.
+- **Milk:** TX minus Control -0.2 kg/day (-1.0 to 0.5), 829 cows. New +0.4 (-0.6 to 1.3), Chronic -1.3 (-2.5 to -0.1), gap 1.7 (0.1 to 3.2); exploratory. Treatment x DIM rechecked on the three groups: still weak, not reported.
+- **Culling:** 67 TX (16.9%) v 55 Control (12.2%). Cox adjusted for breed, DIM group and lactation: HR 1.44 (1.00 to 2.07); proportional hazards fine.
+- **Lesions found on the alert day are not counted** (19 TX, 13 Control). Gerard: the time the alert reached the farm's computer is not known, so the order cannot be established. Counting them would give 177 v 110 at 30 days, same conclusion.
+- **Open:** `report_farm_summary_fx.qmd` and the executive summary still use the old lesion, milk and culling wording.
+- No `NEDLAME` events after 2026-10-30: the alerts were turned off (Gerard).

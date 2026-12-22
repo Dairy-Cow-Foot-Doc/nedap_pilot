@@ -495,6 +495,36 @@ fxn_build_q1 <- function(cohort, milk_resolved, params) {
   list(milk_cohort = milk_cohort, baseline = baseline, milk_norm = milk_norm, n_milk_cows = n_milk_cows, milk_coverage_end = milk_coverage_end, n_milk_day30 = n_milk_day30, n_no_milk_at_all = n_no_milk_at_all, trend = trend)
 }
 
+# Cows with the event within a fixed number of days of the alert, by arm, over
+# the FULL arm. Use this for any "how many cows" statement: an uncapped count
+# grows with every data pull, and Control catches up through routine trims.
+# extra_tx = TX cows beyond what the Control rate would have given.
+fxn_count_within <- function(d, days) {
+  if (min(d$potential_days) < max(days))
+    stop("some cows were alerted less than ", max(days), " days before the data ends")
+  map(days, \(w) d |>
+        group_by(tx_group) |>
+        summarize(n = sum(event_occurred == 1 & days_to_event <= w), cows = n(), .groups = "drop") |>
+        mutate(days = w)) |>
+    list_rbind() |>
+    mutate(arm = if_else(tx_group == "Control", "ctl", "tx"), pct = 100 * n / cows) |>
+    select(-tx_group) |>
+    pivot_wider(names_from = arm, values_from = c(n, cows, pct)) |>
+    mutate(extra_tx = n_tx - cows_tx * n_ctl / cows_ctl)
+}
+
+# Cox model for culling: arm adjusted for breed, DIM group and lactation at the
+# alert. ph_min_p is the smallest proportional-hazards check over all terms.
+fxn_fit_cull_model <- function(q6, animals) {
+  d <- fxn_add_covariates(q6, animals)
+  m <- survival::coxph(survival::Surv(days_to_censor_cull, culled_ever) ~
+                         tx_group + breed_grp + dim_grp + lact_grp, data = d)
+  ci <- summary(m)$conf.int
+  zph <- survival::cox.zph(m)$table
+  list(cull_hr = tibble(term = rownames(ci), hr = ci[, 1], lo = ci[, 3], hi = ci[, 4]),
+       cull_ph_min_p = min(zph[, "p"]))
+}
+
 # Time to culling after the first alert.
 # 
 # date_left is already on the cohort (it is needed to censor Q2 at culling), so
