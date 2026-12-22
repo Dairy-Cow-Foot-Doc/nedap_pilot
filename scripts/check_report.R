@@ -142,7 +142,8 @@ provided_names <- function(path = "functions/fxn_nedlame_analysis.R") {
   unique(out[nzchar(out)])
 }
 FXN_PROVIDED <- unique(unlist(lapply(
-  c("functions/fxn_nedlame_analysis.R", "functions/fxn_score_trend.R"), provided_names)))
+  c("functions/fxn_nedlame_analysis.R", "functions/fxn_score_trend.R",
+    "functions/fxn_milk_model.R"), provided_names)))
 
 for (f in qmd_files) {
   cat("\n==== ", f, " ====\n", sep = "")

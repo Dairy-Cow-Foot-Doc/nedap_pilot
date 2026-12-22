@@ -1801,3 +1801,15 @@ New section in the final report, after Milk: **Locomotion Score After 1st NEDLAM
 - Fitted arm curves sit ~1-1.5 points below the raw daily means from ~day 25. Likely dropout (the model keeps cows that left; raw means only average cows still scored). Not checked.
 - Not checked: whether any of the 14 days before falls in a cow's previous lactation.
 - The executive summary got one finding line; the rest of it still carries Round 22 numbers.
+
+## Round 41: adjusted milk model after the raw graphs (2026-12-22)
+
+New subsection at the end of the Milk section: **Milk Production Adjusted for Baseline**. Code in `functions/fxn_milk_model.R`. The raw % of baseline graphs stay as they were (Gerard).
+
+- **Model:** weekly mean kg/day, days 1-28; arm + week + 7-day baseline * DIM group at the alert + lactation (1, 2, 3+) + breed; random cow intercept, AR(1) between weeks. 95% CIs, no tests.
+- **Breed (Gerard):** H/HO vs all other breeds and crosses. The 17 cows with no breed stay as Unknown (assumed).
+- **DIM in groups, not a curve** (0-30, 31-60, >60; Gerard). Cows alerted at 30 DIM or less rose ~7.8 kg over baseline and later groups fell 2-3.5 kg, so a straight line does not fit. Six groups (60-day steps after 60) fit better (AIC 19090 vs 19123) with the same arm effect; three kept for simplicity.
+- **Baseline x DIM included:** baseline slope ~0.4 in 0-30 DIM vs ~0.8 later.
+- **Treatment x DIM checked, not reported:** tested on the earlier 0-30 / 31-100 / 101-200 / >200 groups; signs alternate (+1.1, -1.3, +1.0, -1.1), every CI includes 0, AIC gain 1. Recheck on the new data.
+- **On milk to 2026-09-08:** TX minus Control -0.3 kg/day (-1.0 to 0.5), 829 of 849 cows. Week 3 alone is -1.0 (-1.9 to 0.0). % of baseline had pointed the other way (+1.0 point) because low producers dominate it.
+- **Open:** the report has not been fully rendered with this section; waiting on the new milk download. The raw section's "numerically there is an advantage to the trimmed group" and the New-cow sentence were not changed.

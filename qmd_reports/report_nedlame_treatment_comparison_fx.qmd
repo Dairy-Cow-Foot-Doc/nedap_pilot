@@ -73,6 +73,7 @@ source(file.path('functions/fxn_collapse_lesions.R'))
 # report and the farm summary apply the same rules from one definition.
 source(file.path('functions/fxn_nedlame_analysis.R'))
 source(file.path('functions/fxn_score_trend.R'))
+source(file.path('functions/fxn_milk_model.R'))
 
 events_all <- read_parquet('data/intermediate_files/events_all_columns.parquet')
 events_formatted <- read_parquet('data/intermediate_files/events_formatted.parquet')
@@ -1157,6 +1158,61 @@ milk_norm |>
   theme(legend.position = "bottom")
 ```
 :::
+
+### Milk Production Adjusted for Baseline
+
+```{r}
+#| label: milk-model
+
+invisible(list2env(fxn_build_milk_model(cohort, milk_cohort, baseline, animals, params), environment()))
+invisible(list2env(fxn_fit_milk_model(milk_weekly), environment()))
+
+mm_all <- mm_gap |> filter(period == "All weeks")
+mm_dir <- if_else(mm_all$est >= 0, "more", "less")
+mm_read <- if (mm_all$lo > 0) {
+  "The interval is entirely above 0, so TX cows gave more milk."
+} else if (mm_all$hi < 0) {
+  "The interval is entirely below 0, so TX cows gave less milk."
+} else {
+  "The interval includes 0, so the pilot does not show a difference in either direction."
+}
+```
+
+The graphs above are the raw data. This section compares the groups with a model that adjusts for how the cows differed at their alert.
+
+- Over the `r n_mm_weeks` weeks after the alert, TX cows gave **`r sprintf("%.1f", abs(mm_all$est))` kg/day `r mm_dir`** than Control (difference `r sprintf("%.1f, 95%% CI %.1f to %.1f", mm_all$est, mm_all$lo, mm_all$hi)`).
+
+  - `r mm_read`
+
+- The model adjusts for each cow's milk in the `r params$milk_baseline_days` days before the alert, lactation (1, 2, 3+), days in milk at the alert (0-30, 31-60, over 60), and breed (Holstein vs all other breeds and crosses).
+
+  - Days in milk is included because fresh cows are still increasing after an alert while later cows are declining. For the same reason, the effect of the baseline is allowed to differ by days in milk group.
+
+- This can differ from the raw graphs because in a % of baseline the lowest producing cows have a large influence on the average.
+
+```{r}
+#| label: fig-milk-model
+#| fig-height: 5
+
+fxn_plot_milk_model(mm_means, mm_base_mean, cols = score_cols)
+```
+
+```{r}
+#| label: tbl-milk-model
+#| tbl-cap: "Difference in milk between the groups (TX minus Control), adjusted"
+
+mm_gap |>
+  transmute(period, est = sprintf("%.1f", est), ci = sprintf("%.1f to %.1f", lo, hi)) |>
+  gt() |>
+  cols_label(period = "Period", est = "Difference (kg/day)", ci = "95% CI") |>
+  cols_align("center", c(est, ci))
+```
+
+**Data notes**
+
+- `r n_mm_cows` of the `r nrow(cohort)` cohort cows are in the model. `r n_mm_no_base` had no milk in the `r params$milk_baseline_days` days before the alert and `r n_mm_no_post` had none after it.
+- `r n_mm_last_week` cows still had milk in week `r n_mm_weeks`.
+- `r n_mm_breed_unknown` cows have no breed recorded. They are kept as their own Unknown group.
 
 ## Locomotion Score After 1st NEDLAME Alert
 
