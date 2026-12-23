@@ -1,6 +1,6 @@
 ---
 title: "Plan: NEDLAME Alert Pilot Treatment-Comparison Report"
-subtitle: "Design record for qmd_reports/report_nedlame_treatment_comparison.qmd"
+subtitle: "Design record for qmd_reports/report_nedlame_treatment_comparison_fx.qmd"
 editor: source
 format:
  html:
@@ -17,7 +17,7 @@ execute:
 
 The farm is piloting a Nedap-driven mobility/activity alert (`NEDLAME` event in DairyComp) intended to catch lameness earlier than routine staff observation. Cows getting a `NEDLAME` alert are split into two arms via the `MNFRS` field: **MNFRS = 1 ("TX")** cows get automatically trimmed, **MNFRS = 2 ("Control")** cows are just monitored (staff decide whether/when to act). The goal of this report is to help determine whether the Nedap alert + auto-trim protocol is worth adopting going forward — does it improve milk recovery, catch lameness earlier, and find lesions staff/routine trimming would otherwise miss, without simply duplicating what staff already catch on their own.
 
-This document records the analysis plan as approved, and notes where implementation diverged from (or refined) the original plan during build-out. The report itself lives at `qmd_reports/report_nedlame_treatment_comparison.qmd`.
+This document records the analysis plan as approved, and notes where implementation diverged from (or refined) the original plan during build-out. The report itself lives at `qmd_reports/report_nedlame_treatment_comparison_fx.qmd`. Earlier versions named below (`report_nedlame_treatment_comparison.qmd`, `_clean.qmd`, `report_farm_summary.qmd`) were removed on 2026-12-22 and are in git history at `48db458`.
 
 ## Data facts established before building
 
@@ -880,8 +880,8 @@ Scope-checked: only **2** `XID` pairs have a `NEDLAME` under both numbers (23143
 
 The root `_quarto.yml` sets `execute-dir: project`, which is what makes every `data/...` path in the report resolve (and the defaults inside `fxn_read_milk_folder()` and `fxn_read_nedap_attentions()` too). It has a sharp edge:
 
-- **Works:** `cd qmd_reports && quarto render report_nedlame_treatment_comparison_clean.qmd`
-- **Fails:** `quarto render qmd_reports/report_nedlame_treatment_comparison_clean.qmd` from the project root
+- **Works:** `cd qmd_reports && quarto render report_nedlame_treatment_comparison_fx.qmd`
+- **Fails:** `quarto render qmd_reports/report_nedlame_treatment_comparison_fx.qmd` from the project root
 
 The failing form is misleading — it executes **all 91 chunks successfully**, writes the `.knit.md`, and only then dies in post-processing, where `partition_yaml_front_matter` tries to read the source by bare filename from the project root:
 

@@ -355,7 +355,7 @@ However, any of the metric options can be used: `elig_days`, `ct_animal_time_per
 
 Animal time_periods is the easiest to relate back to the number of animals likely to be standing on the farm.
 For short time_periods of time these numbers are usually identical, but for longer time_periods your choice of metric will make a difference.
-If you wish to explore comparisons between denominator count metrics further please run the `report_test_new_denominators.qmd` file. Or explore the data in your own comparative report.
+If you wish to explore comparisons between denominator count metrics further, explore the data in your own comparative report.
 
 ```{r}
 ggplot(deno_final%>%filter(!(str_detect(deno_type, 'dop_'))))+

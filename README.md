@@ -6,7 +6,7 @@ It started as a fork of [DairyHealthDataProcessing](https://github.com/Livestock
 
 ## Start here
 
-- **[qmd_reports/report_nedlame_treatment_comparison.qmd](qmd_reports/report_nedlame_treatment_comparison.qmd)** — the full analysis: milk trend, time-to-next-lameness-event, independent staff detection, alert miss-rate, lameness history, time-to-culling. Renders to `reports/qmd_reports/report_nedlame_treatment_comparison.html`.
+- **[qmd_reports/report_nedlame_treatment_comparison_fx.qmd](qmd_reports/report_nedlame_treatment_comparison_fx.qmd)** — the full analysis: milk trend, time-to-next-lameness-event, independent staff detection, alert miss-rate, lameness history, time-to-culling. Renders to `reports/qmd_reports/report_nedlame_treatment_comparison_fx.html`.
 - **[qmd_reports/executive_summary_nedlame_pilot.qmd](qmd_reports/executive_summary_nedlame_pilot.qmd)** — a short, code-free summary of the headline findings, for discussion.
 - **[qmd_reports/plan_nedlame_treatment_comparison.qmd](qmd_reports/plan_nedlame_treatment_comparison.qmd)** — the design record: every methodology decision, every bug found (and how), and why the report is built the way it is. Read this before changing the analysis — several things that look like bugs are deliberate, and it explains why.
 - **[mcp_server/](mcp_server/)** — an MCP server packaging the validated patterns and R functions from this analysis for reuse on the 3-arm follow-up study. See its README for what MCP is and how to register it.
@@ -43,4 +43,6 @@ Plain project-root-relative paths (e.g. `read_parquet("data/intermediate_files/a
 
 ## Leftover from the upstream teaching framework
 
-`milestones_dairy/`, `in_development/`, and `junk/` are course/teaching material and work-in-progress scripts inherited from the upstream `DairyHealthDataProcessing` framework — not part of this pilot's analysis. `qmd_reports/report_data_dictionary.qmd`, `report_how_to_use_denominators.qmd`, and `report_explore_lame_new.qmd` (the general lameness-report template this pilot's report is modeled on) are also from the upstream framework and still useful as general-purpose references.
+The upstream `DairyHealthDataProcessing` course material (`milestones_dairy/`, `in_development/`, `junk/`), unused upstream reports and functions, and superseded versions of the pilot reports were removed on 2026-12-22. They are still in git history: the last commit that has them is `48db458`.
+
+`qmd_reports/report_data_dictionary.qmd`, `report_how_to_use_denominators.qmd`, `report_explore_event_types.qmd` and `report_explore_lame_new.qmd` (the general lameness-report template this pilot's report is modelled on) also come from upstream. They are kept as general references, and `step0_master_processing.R` can render them.
